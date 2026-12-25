@@ -27,27 +27,25 @@ def clean_data():
 
     df.columns = df.columns.str.strip().str.upper()
 
+    print(df.columns.tolist())
+
     df["GAME_DATE"] = pd.to_datetime(
         df["GAME_DATE"],
         errors="coerce"
     )
 
+    for column in ["PLAYER_ID", "TEAM_ID"]:
+        df[column] = pd.to_numeric(
+            df[column], errors="coerce"
+        )
+
     numeric_stats = [
-        "PTS",
-        "REB",
-        "AST",
-        "STL",
-        "BLK",
-        "TOV",
-        "FGM",
-        "FGA",
-        "FG_PCT",
-        "FG3M",
-        "FG3A",
-        "FG3_PCT",
-        "FTM",
-        "FTA",
-        "FT_PCT",
+        "PTS", "REB", "AST", "STL", "BLK", "TOV",
+        "FGM", "FGA", "FG_PCT",
+        "FG3M", "FG3A", "FG3_PCT",
+        "FTM", "FTA", "FT_PCT",
+        "USG_PCT", "OFF_RATING", "DEF_RATING",
+        "TS_PCT", "PACE"
     ]
 
     for clmn in numeric_stats:
@@ -56,18 +54,13 @@ def clean_data():
 
     df["MIN"] = df["MIN"].apply(convert_minutes)
 
-    df.dropna(subset=[
+    df = df.dropna(subset=[
         "PLAYER_ID",
         "GAME_ID",
         "GAME_DATE",
         "TEAM_ID",
-        "PTS",
         "MIN"
     ])
-
-    df["PLAYER_ID"] = pd.to_numeric(df["PLAYER_ID"], errors="coerce")
-
-    df = df.dropna(subset=["PLAYER_ID"])
 
     df = df.drop_duplicates(subset=["PLAYER_ID", "GAME_ID"])
 
