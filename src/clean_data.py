@@ -2,7 +2,7 @@ import pandas as pd
 import numpy as np
 from pathlib import Path
 
-RAW_DATA = Path("data/raw_data/game_log_records.csv")
+RAW_DATA = Path("data/raw_data/combined_player_logs.csv")
 OUTPUT_FILE = Path("data/clean/cleaned_data.csv")
 
 OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -26,8 +26,6 @@ def clean_data():
     print("Original record length: ", len(df))
 
     df.columns = df.columns.str.strip().str.upper()
-
-    print(df.columns.tolist())
 
     df["GAME_DATE"] = pd.to_datetime(
         df["GAME_DATE"],

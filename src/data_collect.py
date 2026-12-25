@@ -76,7 +76,6 @@ def main():
 
     for season in SEASONS:
 
-        # Regular player logs
         try:
             df = collect_season(season)
             all_games.append(df)
@@ -85,7 +84,7 @@ def main():
 
         time.sleep(1.5)
 
-        # Advanced player logs
+
         try:
             df = collect_advanced_player_logs(season)
             all_advanced_players.append(df)
@@ -94,7 +93,6 @@ def main():
 
         time.sleep(1.5)
 
-        # Advanced team logs
         try:
             df = collect_advanced_team_logs(season)
             all_advanced_teams.append(df)
@@ -103,7 +101,6 @@ def main():
 
         time.sleep(1.5)
 
-    # Regular player logs
     if all_games:
         combined_games = pd.concat(all_games, ignore_index=True)
         combined_games.to_csv(
@@ -113,7 +110,6 @@ def main():
     else:
         raise RuntimeError("No regular player data was collected.")
 
-    # Advanced player logs
     if all_advanced_players:
         combined_advanced_players = pd.concat(
             all_advanced_players, ignore_index=True
@@ -128,7 +124,6 @@ def main():
     else:
         print("WARNING: No advanced player data was collected.")
 
-    # Advanced team logs
     if all_advanced_teams:
         combined_advanced_teams = pd.concat(
             all_advanced_teams, ignore_index=True
@@ -142,6 +137,33 @@ def main():
         )
     else:
         print("WARNING: No advanced team data was collected.")
+
+    regular_df = pd.concat(all_games, ignore_index=True)
+    advanced_df = pd.concat(all_advanced_players, ignore_index=True)
+
+    regular_df.columns = regular_df.columns.str.strip().str.upper()
+    advanced_df.columns = advanced_df.columns.str.strip().str.upper()
+
+    advanced_columns = [
+        "PLAYER_ID",
+        "GAME_ID",
+        "USG_PCT",
+        "OFF_RATING",
+        "TS_PCT"
+    ]
+
+    advanced_df = advanced_df[advanced_columns]
+
+    combined = regular_df.merge(
+        advanced_df,
+        on=["PLAYER_ID", "GAME_ID"],
+        how="left"
+    )
+
+    combined.to_csv(
+        DATA_DIR / "combined_player_logs.csv",
+        index=False
+    )
 
 if __name__ == "__main__":
     main()
