@@ -15,8 +15,65 @@ def create_features():
     df = pd.read_csv(CLEAN_DATA)
     team_df = pd.read_csv(TEAM_DATA)
 
+    df.columns = df.columns.str.strip().str.upper()
+    team_df.columns = team_df.columns.str.strip().str.upper()
+
     df["GAME_DATE"] = pd.to_datetime(df["GAME_DATE"])
     team_df["GAME_DATE"] = pd.to_datetime(team_df["GAME_DATE"])
+
+    player_columns = [
+        "PLAYER_ID", "GAME_ID", "GAME_DATE", "TEAM_ID",
+        "PLAYER_NAME", "MATCHUP", "PTS", "MIN", "REB",
+        "AST", "FG_PCT", "FG3_PCT", "FT_PCT", "USG_PCT"
+    ]
+
+    team_columns = [
+        "GAME_ID", "GAME_DATE", "TEAM_ID", "DEF_RATING"
+    ]
+
+    missing_player = [
+        column for column in player_columns
+        if column not in df.columns
+    ]
+
+    missing_team = [
+        column for column in team_columns
+        if column not in team_df.columns
+    ]
+
+    if missing_team:
+        raise ValueError(
+            f"Missing team columns: {missing_team}"
+        )
+
+    if missing_player:
+        raise ValueError(
+            f"Missing player columns: {missing_player}"
+        )
+
+    df["GAME_ID"] = df["GAME_ID"].astype(str)
+    team_df["GAME_ID"] = team_df["GAME_ID"].astype(str)
+
+
+    df["TEAM_ID"] = df["TEAM_ID"].astype(str)
+    team_df["TEAM_ID"] = team_df["TEAM_ID"].astype(str)
+
+    df["GAME_DATE"] = pd.to_datetime(df["GAME_DATE"], errors="coerce")
+    team_df["GAME_DATE"] = pd.to_datetime(team_df["GAME_DATE"], errors="coerce")
+
+    player_numeric = [
+        "PTS", "MIN", "REB", "AST",
+        "FG_PCT", "FG3_PCT", "FT_PCT", "USG_PCT"
+    ]
+
+    for column in player_numeric:
+        df[column] = pd.to_numeric(
+            df[column], errors="coerce"
+        )
+
+    team_df["DEF_RATING"] = pd.to_numeric(
+        team_df["DEF_RATING"], errors="coerce"
+    )
 
     df = df.sort_values(
         ["PLAYER_ID", "GAME_DATE", "GAME_ID"]
@@ -106,21 +163,35 @@ def create_features():
         )
     )
 
-    opponents = team_df[["GAME_ID", "TEAM_ID"]].merge(
-        team_df[["GAME_ID", "TEAM_ID"]],
+    team_keys = team_df[["GAME_ID", "TEAM_ID"]].copy()
+
+    print("\nTEAM KEYS")
+    print("Rows:", len(team_keys))
+    print(
+        "Duplicate combinations:",
+        team_keys.duplicated(["GAME_ID", "TEAM_ID"]).sum()
+    )
+
+    opponents = team_keys.merge(
+        team_keys,
         on="GAME_ID",
         suffixes=("_TEAM", "_OPP")
     )
 
     opponents = opponents[
         opponents["TEAM_ID_TEAM"] != opponents["TEAM_ID_OPP"]
+    ].copy()
+
+    opponent_ratings = team_df[
+    ["GAME_ID", "TEAM_ID", "PRE_GAME_DEF_RATING"]
     ]
 
     opponents = opponents.merge(
-        team_df[["GAME_ID", "TEAM_ID", "PRE_GAME_DEF_RATING"]],
+        opponent_ratings,
         left_on=["GAME_ID", "TEAM_ID_OPP"],
         right_on=["GAME_ID", "TEAM_ID"],
-        how="left"
+        how="left",
+        validate="many_to_one"
     )
 
     df = df.merge(
@@ -129,14 +200,15 @@ def create_features():
         ],
         left_on=["GAME_ID", "TEAM_ID"],
         right_on=["GAME_ID", "TEAM_ID_TEAM"],
-        how="left"
+        how="left",
+        validate="many_to_one"
     )
 
     df.rename(
-        columns={
-            "PRE_GAME_DEF_RATING": "OPPONENT_DEF_RATING"
-        },
-        inplace=True
+    columns={
+        "PRE_GAME_DEF_RATING": "OPPONENT_DEF_RATING"
+    },
+    inplace=True
     )
 
     df.drop(columns=["TEAM_ID_TEAM"], inplace=True)
@@ -153,29 +225,28 @@ def create_features():
 
     required_features = [
         "OPPONENT",
+        "IS_HOME",
         "RECENT_PPG",
         "RECENT_MIN",
+        "RECENT_REB",
+        "RECENT_AST",
         "RECENT_FG_PCT",
         "RECENT_3P_PCT",
         "RECENT_FT_PCT",
-        "RECENT_REB",
-        "RECENT_AST",
+        "RECENT_USAGE_RATE",
+        "RECENT_MIN_TREND",
         "SEASON_PPG",
         "REST_DAYS",
+        "HAS_PREVIOUS_MATCHUP",
         "BASELINE_PTS",
-        "TARGET",
-        "RECENT_USAGE_RATE",
-        "OPPONENT_DEF_RATING"
+        "OPPONENT_DEF_RATING",
+        "TARGET"
     ]
+
 
     df = df.dropna(subset=required_features)
 
     df.to_csv(PROCESSED_DATA, index=False)
-
-    print("Feature engineering complete!")
-    print("Training examples:", len(df))
-    print("Unique players:", df["PLAYER_ID"].nunique())
-    print("Unique opponents:", df["OPPONENT"].nunique())
 
     print("\nFeature columns:")
     print(required_features)
