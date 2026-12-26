@@ -6,10 +6,15 @@ import numpy as np
 import tensorflow as tf
 
 from tensorflow.keras import layers, Model
+from tensorflow.keras.callbacks import EarlyStopping
 from sklearn.metrics import mean_absolute_error
 
 
 df = pd.read_csv("data/processed/training_data.csv")
+
+df["GAME_DATE"] = pd.to_datetime(df["GAME_DATE"], errors="coerce")
+
+df = df.dropna(subset=["PTS", "BASELINE_PTS", "GAME_DATE"]).copy()
 
 df["TARGET"] = df["PTS"] - df["BASELINE_PTS"]
 
@@ -18,37 +23,78 @@ df["OPPONENT"] = df["OPPONENT"].fillna("UNKNOWN").astype(str)
 
 NUMERIC_FEATURES = [
     "BASELINE_PTS",
-    "RECENT_PPG",
     "SEASON_PPG",
+    "RECENT_PPG",
     "RECENT_MIN",
+    "RECENT_MIN_TREND",
     "RECENT_REB",
     "RECENT_AST",
+    "RECENT_FG_PCT",
+    "RECENT_3P_PCT",
+    "RECENT_FT_PCT",
+    "RECENT_USAGE_RATE",
     "REST_DAYS",
     "IS_HOME",
-    "HAS_PREVIOUS_MATCHUP"
+    "HAS_PREVIOUS_MATCHUP",
+    "OPPONENT_DEF_RATING"
 ]
 
-df = df.dropna(
-    subset=["PTS", "BASELINE_PTS", "GAME_DATE"]
-).copy()
+missing_columns = [
+    column for column in NUMERIC_FEATURES
+    if column not in df.columns
+]
 
-df["GAME_DATE"] = pd.to_datetime(df["GAME_DATE"])
+if missing_columns:
+    raise ValueError(
+        f"Missing training features: {missing_columns}"
+    )
 
-df = df.sort_values("GAME_DATE")
 
-split = int(len(df) * 0.8)
+df = df.sort_values(["GAME_DATE", "GAME_ID"]).reset_index(drop=True)
 
-train_df = df.iloc[:split]
-test_df = df.iloc[split:]
+unique_dates = np.sort(df["GAME_DATE"].unique())
+
+test_start = int(len(unique_dates) * 0.8)
+
+test_date = unique_dates[test_start:]
+
+train_val_date = unique_dates[:test_start]
+
+train_split = int(len(train_val_date) * 0.8)
+
+validation_date = train_val_date[train_split:]
+
+train_date = train_val_date[:train_split]
+
+train_df = df["GAME_DATE"].isin(train_date)
+
+val_df = df["GAME_DATE"].isin(validation_date)
+
+test_df = df["GAME_DATE"].isin(test_date)
+
+train_df = df[
+    df["GAME_DATE"].isin(train_date)
+].copy()
+
+val_df = df[
+    df["GAME_DATE"].isin(validation_date)
+].copy()
+
+test_df = df[
+    df["GAME_DATE"].isin(test_date)
+].copy()
 
 medians = train_df[NUMERIC_FEATURES].median()
 
-train_df = train_df.copy()
-test_df = test_df.copy()
+if medians.isna().any():
+    raise ValueError(
+        "Some numeric features contain no usable training values."
+    )
 
-train_df[NUMERIC_FEATURES] = train_df[NUMERIC_FEATURES].fillna(medians)
-test_df[NUMERIC_FEATURES] = test_df[NUMERIC_FEATURES].fillna(medians)
-
+for dataset in [train_df, val_df, test_df]:
+    dataset[NUMERIC_FEATURES] = (
+        dataset[NUMERIC_FEATURES].fillna(medians)
+    )
 
 def prepare_data(data):
     return {
@@ -58,9 +104,11 @@ def prepare_data(data):
     }
 
 X_train = prepare_data(train_df)
+X_val = prepare_data(val_df)
 X_test = prepare_data(test_df)
 
 y_train = train_df["TARGET"].to_numpy(dtype=np.float32)
+y_val = val_df["TARGET"].to_numpy(dtype=np.float32)
 y_test = test_df["TARGET"].to_numpy(dtype=np.float32)
 
 
@@ -106,7 +154,7 @@ combined = layers.Concatenate()([
 ])
 
 hidden = layers.Dense(64, activation="relu")(combined)
-hidden = layers.Dense(32, activation="relu")(hidden)
+hidden = layers.Dense(64, activation="relu")(combined)
 output = layers.Dense(1)(hidden)
 
 model = Model(
@@ -120,15 +168,14 @@ model.compile(
     metrics=["mae"]
 )
 
-
-model.fit(
+history = model.fit(
     X_train,
     y_train,
-    epochs=75,
+    validation_data=(X_val, y_val),
+    epochs=12,
     batch_size=256,
-    validation_split=0.2
+    shuffle=True
 )
-
 
 predicted_adjustments = model.predict(X_test).flatten()
 
@@ -141,14 +188,13 @@ actual_points = test_df["PTS"].to_numpy()
 
 mae = mean_absolute_error(actual_points, predicted_points)
 
-within_five = np.mean(
-    np.abs(actual_points - predicted_points) <= 5
+within_eight = np.mean(
+    np.abs(actual_points - predicted_points) <= 8
 ) * 100
 
 print("Model MAE:", round(mae, 2))
-print("Predictions within 5 points:", round(within_five, 2), "%")
+print("Predictions within 8 points:", round(within_eight, 2), "%")
 
-# Save model
 Path("models").mkdir(parents=True, exist_ok=True)
 
 model.save("models/points_model.keras")
