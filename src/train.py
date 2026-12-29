@@ -16,7 +16,7 @@ df["GAME_DATE"] = pd.to_datetime(df["GAME_DATE"], errors="coerce")
 
 df = df.dropna(subset=["PTS", "BASELINE_PTS", "GAME_DATE"]).copy()
 
-df["TARGET"] = df["PTS"] - df["BASELINE_PTS"]
+df["TARGET"] = df["PTS"]
 
 df["PLAYER_ID"] = df["PLAYER_ID"].astype(str)
 df["OPPONENT"] = df["OPPONENT"].fillna("UNKNOWN").astype(str)
@@ -177,12 +177,7 @@ history = model.fit(
     shuffle=True
 )
 
-predicted_adjustments = model.predict(X_test).flatten()
-
-predicted_points = (
-    test_df["BASELINE_PTS"].to_numpy()
-    + predicted_adjustments
-)
+predicted_points = model.predict(X_test).flatten()
 
 actual_points = test_df["PTS"].to_numpy()
 
